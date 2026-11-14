@@ -1,8 +1,11 @@
 package kz.chat.model;
 
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
-/** Қарапайым хабар: жіберуші, мәтін, нөмір (counter). */
+/** Қарапайым хабар: жіберуші, мәтін және нөмір. */
 public class Message {
 
     private final String sender;
@@ -19,6 +22,7 @@ public class Message {
         if (counter < 0) {
             throw new IllegalArgumentException("Counter must not be negative");
         }
+
         this.sender = sender;
         this.text = text;
         this.counter = counter;
@@ -36,8 +40,30 @@ public class Message {
         return counter;
     }
 
-    /** Қол қоюға арналған байттар (жіберуші + counter + мәтін). */
+    /** Хабардың барлық өрістерін қол қоюға арналған байттарға айналдырады. */
     public byte[] toBytes() {
-        return (sender + "|" + counter + "|" + text).getBytes(StandardCharsets.UTF_8);
+        byte[] senderBytes = sender.getBytes(StandardCharsets.UTF_8);
+        byte[] textBytes = text.getBytes(StandardCharsets.UTF_8);
+
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+
+        try (DataOutputStream output = new DataOutputStream(buffer)) {
+            // Алдымен жіберуші атының байт саны, содан кейін аты.
+            output.writeInt(senderBytes.length);
+            output.write(senderBytes);
+
+            // Хабар нөмірі 8 байтпен жазылады.
+            output.writeLong(counter);
+
+            // Мәтіннің байт саны, содан кейін мәтіннің өзі.
+            output.writeInt(textBytes.length);
+            output.write(textBytes);
+
+            output.flush();
+            return buffer.toByteArray();
+        } catch (IOException e) {
+            // Жадыға жазғанда мұндай қате әдетте болмайды.
+            throw new IllegalStateException("Cannot encode message", e);
+        }
     }
 }
