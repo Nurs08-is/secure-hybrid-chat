@@ -9,6 +9,12 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.SecureRandom;
 import java.util.Arrays;
+import javax.crypto.spec.OAEPParameterSpec;
+import javax.crypto.spec.PSource;
+import javax.crypto.spec.SecretKeySpec;
+import java.security.PrivateKey;
+import java.security.PublicKey;
+import java.security.spec.MGF1ParameterSpec;
 
 /**
  * Криптография қызметі: RSA кілт жұбы және AES-GCM шифрлау.
@@ -66,5 +72,46 @@ public class CryptoService {
         Cipher cipher = Cipher.getInstance(AES_GCM);
         cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
         return cipher.doFinal(ciphertext);
+    }    /** AES кілтін алушының RSA ашық кілтімен шифрлайды. */
+    public byte[] encryptAesKeyWithRsa(SecretKey aesKey, PublicKey publicKey)
+            throws GeneralSecurityException {
+
+        // OAEP және оның MGF1 көмекші функциясы SHA-256 қолданады.
+        OAEPParameterSpec oaep = new OAEPParameterSpec(
+                "SHA-256",
+                "MGF1",
+                MGF1ParameterSpec.SHA256,
+                PSource.PSpecified.DEFAULT
+        );
+
+        Cipher cipher = Cipher.getInstance("RSA/ECB/OAEPPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, publicKey, oaep, random);
+
+        // AES кілтін байттарға айналдырып, RSA арқылы шифрлаймыз.
+        return cipher.doFinal(aesKey.getEncoded());
+    }
+
+    /** RSA жабық кілтімен AES кілтін қайта ашады. */
+    public SecretKey decryptAesKeyWithRsa(byte[] encryptedKey, PrivateKey privateKey)
+            throws GeneralSecurityException {
+
+        OAEPParameterSpec oaep = new OAEPParameterSpec(
+                "SHA-256",
+                "MGF1",
+                MGF1ParameterSpec.SHA256,
+                PSource.PSpecified.DEFAULT
+        );
+
+        Cipher cipher = Cipher.getInstance("RSA/ECB/OAEPPadding");
+        cipher.init(Cipher.DECRYPT_MODE, privateKey, oaep);
+
+        byte[] keyBytes = cipher.doFinal(encryptedKey);
+
+        // Жобада тек AES-256: 256 бит = 32 байт.
+        if (keyBytes.length != AES_KEY_SIZE / 8) {
+            throw new GeneralSecurityException("Invalid AES-256 key length");
+        }
+
+        return new SecretKeySpec(keyBytes, AES);
     }
 }
