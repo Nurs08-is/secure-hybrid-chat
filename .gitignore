@@ -46,3 +46,10 @@ build/
 *.pem
 *.p12
 *.key
+
+# Additional secret files
+.env.*
+!.env.example
+*.pfx
+*.jks
+*.keystore
