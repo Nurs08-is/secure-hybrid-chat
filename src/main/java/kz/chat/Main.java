@@ -5,6 +5,7 @@ import kz.chat.network.Server;
 
 import java.io.IOException;
 import java.net.InetAddress;
+import java.security.GeneralSecurityException;
 
 public class Main {
 
@@ -29,7 +30,7 @@ public class Main {
             } else {
                 System.out.println("Belgisiz argument. server nemese client jaz.");
             }
-        } catch (IOException e) {
+        } catch (IOException | GeneralSecurityException e) {
             System.err.println("Bailanys katesi: " + e.getMessage());
         }
     }
