@@ -14,6 +14,8 @@ public final class MessageProof {
     }
 
     public String recipient() { return original.recipient(); }
+    public String wrappedKey() { return original.wrapped(); }
+    public String signature() { return original.signature(); }
 
     public record Inspection(String ciphertext, int firstCipherByte, boolean valid) {}
 

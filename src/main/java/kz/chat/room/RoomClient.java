@@ -48,8 +48,10 @@ public final class RoomClient implements AutoCloseable {
         } catch (Exception ex) { socket.close(); throw ex; }
     }
 
+    private static final String DIRECT = "\u0000QCHAT-DIRECT:";
+
     public synchronized void send(String text) throws Exception {
-        if (text.isBlank() || Letter.bytes(text).length > 4096) throw new IllegalArgumentException("Хабар 1–4096 байт болсын.");
+        if (text.isBlank() || (text.startsWith(DIRECT) || text.startsWith(SignedArtifact.PREFIX)) || Letter.bytes(text).length > 4096) throw new IllegalArgumentException("Хабар 1–4096 байт болсын.");
         List<String> snapshot = users;
         if (snapshot.isEmpty()) throw new IOException("Қатысушылар тізімін күтіңіз.");
         for (String name : snapshot) {
@@ -58,10 +60,38 @@ public final class RoomClient implements AutoCloseable {
         }
     }
 
+    /** Send encrypted copies only to the selected online peer and this sender. */
+    public synchronized void sendPrivate(String peer, String text) throws Exception {
+        String target = Profiles.name(peer);
+        if (target.equals(user) || !users.contains(target)) throw new IOException("Қолданушы онлайн емес.");
+        if (text.isBlank() || text.startsWith(DIRECT) || text.startsWith(SignedArtifact.PREFIX) || Letter.bytes(text).length > 4096) throw new IllegalArgumentException("Хабар 1–4096 байт болсын.");
+        String payload = DIRECT + target + "\n" + text;
+        for (String recipient : List.of(target, user)) {
+            var letter = Letter.seal(user, recipient, session, ++counter, payload, keys.getPrivate(), profiles.publicKey(recipient));
+            channel.send(letter.wire());
+        }
+    }
+
+    public synchronized void sendSigned(String peer, String kind, String name, byte[] bytes) throws Exception {
+        var artifact = SignedArtifact.sign(kind, name, user, bytes, keys.getPrivate());
+        String payload = artifact.wire();
+        List<String> recipients = users;
+        if (recipients.isEmpty()) throw new IOException("Қатысушылар тізімін күтіңіз.");
+        if (peer != null && !peer.isEmpty()) {
+            String target = Profiles.name(peer);
+            if (target.equals(user) || !users.contains(target)) throw new IOException("Қолданушы онлайн емес.");
+            recipients = List.of(target,user); payload = DIRECT + target + "\n" + payload;
+        }
+        for(String recipient : recipients) channel.send(Letter.seal(user, recipient, session, ++counter, payload, keys.getPrivate(), profiles.publicKey(recipient)).wire());
+    }
+
     /** Called by one background reader. Only verified, successfully opened messages reach the UI. */
     public Event read() throws Exception { return readDelivery().event(); }
 
-    public record Delivery(Event event, MessageProof proof) {}
+    public record Delivery(Event event, MessageProof proof, String privatePeer, SignedArtifact artifact) {
+        public Delivery(Event event, MessageProof proof) { this(event, proof, null, null); }
+        public Delivery(Event event, MessageProof proof, String peer) { this(event, proof, peer, null); }
+    }
 
     public Delivery readDelivery() throws Exception {
         String frame = channel.receive();
@@ -76,8 +106,24 @@ public final class RoomClient implements AutoCloseable {
             throw new SignatureException("Қайталанған немесе басқа алушыға арналған хабар.");
         PublicKey author = profiles.publicKey(letter.sender());
         String text = letter.open(keys.getPrivate(), author);
+        String peer = null;
+        if (text.startsWith(DIRECT)) {
+            int end = text.indexOf('\n', DIRECT.length());
+            if (end < 0) throw new SignatureException("Жеке хабар пішімі қате.");
+            String target = Profiles.name(text.substring(DIRECT.length(), end));
+            if (!letter.sender().equals(user) && !target.equals(user))
+                throw new SignatureException("Жеке хабар басқа алушыға арналған.");
+            peer = letter.sender().equals(user) ? target : letter.sender();
+            text = text.substring(end + 1);
+        }
+        SignedArtifact artifact = null;
+        if (text.startsWith(SignedArtifact.PREFIX)) {
+            artifact = SignedArtifact.parse(text);
+            if (!artifact.author().equals(letter.sender()) || !artifact.verify(artifact.content(), author)) throw new SignatureException("Құжат қолтаңбасы жарамсыз.");
+            text = artifact.kind().equals("NOTE") ? new String(artifact.content(), java.nio.charset.StandardCharsets.UTF_8) : "Қол қойылған файл: " + artifact.name();
+        }
         lastReceived.put(source, letter.sequence());
-        return new Delivery(new Chat(letter.sender(), text), new MessageProof(letter, author));
+        return new Delivery(new Chat(letter.sender(), text), new MessageProof(letter, author), peer, artifact);
     }
 
     public void close() throws IOException { socket.close(); }

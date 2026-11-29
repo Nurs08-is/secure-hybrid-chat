@@ -53,3 +53,8 @@ build/
 *.pfx
 *.jks
 *.keystore
+*.qkey
+*.zip
+*.patch
+
+/data/

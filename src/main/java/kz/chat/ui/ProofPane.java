@@ -11,7 +11,7 @@ import java.security.GeneralSecurityException;
 final class ProofPane {
     private ProofPane() {}
 
-    static void open(StackPane host, RoomClient.Chat message, MessageProof proof) {
+    static void open(StackPane host, RoomClient.Chat message, MessageProof proof, String peer) {
         if (host.getChildren().size() > 1) return;
         var overlay = new StackPane();
         overlay.getStyleClass().add("shade");
@@ -23,7 +23,8 @@ final class ProofPane {
         HBox.setHgrow(space, Priority.ALWAYS);
         var heading = new HBox(8, title, space, back);
         heading.setAlignment(Pos.CENTER_LEFT);
-        var people = label(message.sender() + "   →   " + proof.recipient(), "proof-route");
+        var people = label("Нақты шифрланған көшірме: " + message.sender() + " → " + proof.recipient(), "proof-route");
+        people.setWrapText(true);
         var plain = label(message.text(), "plain-text");
         plain.setWrapText(true);
         var cipher = new TextArea();
@@ -36,14 +37,17 @@ final class ProofPane {
         var change = new ToggleButton("Сынақ көшірмесінде 1 битті өзгерту");
         change.getStyleClass().add("proof-toggle");
         change.setMaxWidth(Double.MAX_VALUE);
-        var content = new VBox(7, heading, people, label("Алушы ашқан мәтін", "proof-label"), plain,
+        var content = new VBox(10, label("CRYPTO LAB / MESSAGE INSPECTOR", "eyebrow"), heading, people,
+                label(peer == null ? "Ортақ арна" : "Жеке чат · " + peer, "proof-label"), label("Қалпына келтірілген хабар мәтіні", "proof-label"), plain,
                 label("AES-GCM арқылы шифрланған дерек · Base64", "proof-label"), cipher,
-                bits, change, verdict);
+                bits, change, verdict,
+                label("RSA-OAEP / шифрланған AES кілті", "proof-label"), code(proof.wrappedKey()),
+                label("SHA256withRSA / бастапқы цифрлық қолтаңба", "proof-label"), code(proof.signature()));
         content.getStyleClass().add("proof-card");
         var scroll = new ScrollPane(content);
         scroll.setFitToWidth(true);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scroll.setMaxSize(520, 420);
+        scroll.setMaxSize(650, 650);
         scroll.getStyleClass().add("proof-scroll");
         overlay.getChildren().add(scroll);
         var previous = host.getScene().getFocusOwner();
@@ -74,6 +78,11 @@ final class ProofPane {
         verify.run();
         host.getChildren().add(overlay);
         back.requestFocus();
+    }
+
+    private static TextArea code(String value) {
+        var area = new TextArea(value); area.setEditable(false); area.setWrapText(true);
+        area.setPrefRowCount(2); area.getStyleClass().add("cipher"); return area;
     }
 
     private static Label label(String text, String style) {
