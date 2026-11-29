@@ -18,6 +18,9 @@ public final class RoomClient implements AutoCloseable {
     private final String user;
     private final SecureSession channel;
     private final String session;
+    public record LoginReceipt(String challenge, String signature, String publicFingerprint) {}
+    private final LoginReceipt receipt;
+    public LoginReceipt loginReceipt() { return receipt; }
     private volatile List<String> users = List.of();
     private final Map<String, Long> lastReceived = new HashMap<>();
     private long counter;
@@ -38,6 +41,9 @@ public final class RoomClient implements AutoCloseable {
             channel.send("AUTH " + user + " " + Letter.encode(proof));
             String status = channel.receive();
             if (!status.equals("OK")) throw new IOException(status.replaceFirst("^ERROR ", ""));
+            String fingerprint = HexFormat.ofDelimiter(":").withUpperCase().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(keys.getPublic().getEncoded()));
+            receipt = new LoginReceipt(session, Letter.encode(proof), fingerprint);
             socket.setSoTimeout(0);
         } catch (Exception ex) { socket.close(); throw ex; }
     }
@@ -53,20 +59,25 @@ public final class RoomClient implements AutoCloseable {
     }
 
     /** Called by one background reader. Only verified, successfully opened messages reach the UI. */
-    public Event read() throws Exception {
+    public Event read() throws Exception { return readDelivery().event(); }
+
+    public record Delivery(Event event, MessageProof proof) {}
+
+    public Delivery readDelivery() throws Exception {
         String frame = channel.receive();
         if (frame.startsWith("USERS ")) {
             users = List.copyOf(Arrays.asList(frame.substring(6).split(" ")));
-            return new Users(users);
+            return new Delivery(new Users(users), null);
         }
-        if (frame.startsWith("NOTICE ")) return new Notice(frame.substring(7));
+        if (frame.startsWith("NOTICE ")) return new Delivery(new Notice(frame.substring(7)), null);
         var letter = Letter.parse(frame);
         String source = letter.sender() + "/" + letter.session();
         if (!letter.recipient().equals(user) || letter.sequence() <= lastReceived.getOrDefault(source, 0L))
             throw new SignatureException("Қайталанған немесе басқа алушыға арналған хабар.");
-        String text = letter.open(keys.getPrivate(), profiles.publicKey(letter.sender()));
+        PublicKey author = profiles.publicKey(letter.sender());
+        String text = letter.open(keys.getPrivate(), author);
         lastReceived.put(source, letter.sequence());
-        return new Chat(letter.sender(), text);
+        return new Delivery(new Chat(letter.sender(), text), new MessageProof(letter, author));
     }
 
     public void close() throws IOException { socket.close(); }

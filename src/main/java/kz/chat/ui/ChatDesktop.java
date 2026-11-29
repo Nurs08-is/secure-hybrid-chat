@@ -36,7 +36,7 @@ public final class ChatDesktop extends Application {
 
         Window(Stage stage) {
             this.stage = stage;
-            var scene = new Scene(root, 690, 530);
+            var scene = new Scene(new StackPane(root), 690, 530);
             scene.getStylesheets().add(ChatDesktop.class.getResource("chat.css").toExternalForm());
             stage.setScene(scene);
             stage.setTitle("Qauipsiz Chat");
@@ -95,12 +95,45 @@ public final class ChatDesktop extends Application {
                         if (closed) { closeConnection(connection); return; }
                         client = connection;
                         pass.clear();
-                        chat(user, connection);
+                        if (create) chat(user, connection);
+                        else showLoginReceipt(user, connection);
                     });
                 } catch (Exception ex) {
                     Platform.runLater(() -> { busy = false; info.setText(error(ex)); enter.setDisable(false); register.setDisable(false); });
                 } finally { Arrays.fill(password, (char) 0); }
             });
+        }
+
+        void showLoginReceipt(String user, RoomClient connection) {
+            stage.setTitle("Qauipsiz Chat · ЭЦҚ расталды");
+            var receipt = connection.loginReceipt();
+            var enter = button("Чатқа өту", "primary");
+            enter.setMaxWidth(Double.MAX_VALUE);
+            enter.setOnAction(e -> chat(user, connection));
+            var signature = new TextArea(receipt.signature());
+            signature.setWrapText(true);
+            signature.setEditable(false);
+            signature.setPrefRowCount(2);
+            signature.getStyleClass().add("cipher");
+            var challenge = label(receipt.challenge(), "bits");
+            challenge.setWrapText(true);
+            var fingerprint = label(receipt.publicFingerprint(), "bits");
+            fingerprint.setWrapText(true);
+            var card = new VBox(8, label("✓  Сервер ЭЦҚ-ны растады", "proof-title"),
+                    label("Қолданушы  ·  " + user, "proof-route"),
+                    label("Сервердің осы кіруге берген бір реттік коды", "proof-label"), challenge,
+                    label("Клиенттің осы кодқа қойған қолтаңбасы", "proof-label"), signature,
+                    label("Тіркелген ашық кілттің SHA-256 ізі", "proof-label"), fingerprint, enter);
+            card.getStyleClass().add("proof-card");
+            var scroll = new ScrollPane(card);
+            scroll.setFitToWidth(true);
+            scroll.setMaxSize(520, 400);
+            scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+            scroll.getStyleClass().add("proof-scroll");
+            var center = new StackPane(scroll);
+            center.setPadding(new Insets(14));
+            root.setCenter(center);
+            Platform.runLater(enter::requestFocus);
         }
 
         void chat(String user, RoomClient connection) {
@@ -121,7 +154,13 @@ public final class ChatDesktop extends Application {
             var scroll = new ScrollPane(messages);
             scroll.setFitToWidth(true);
             messages.heightProperty().addListener((o,a,b) -> scroll.setVvalue(1));
-            var feed = new BorderPane(scroll);
+            var empty = new VBox(7, label("Алғашқы хабарды жазыңыз", "empty-title"),
+                    label("Әр хабардың шифры мен қолтаңбасын осы чаттан тексере аласыз.", "muted"));
+            empty.setAlignment(Pos.CENTER);
+            empty.setMouseTransparent(true);
+            empty.setPadding(new Insets(18));
+            empty.visibleProperty().bind(javafx.beans.binding.Bindings.isEmpty(messages.getChildren()));
+            var feed = new BorderPane(new StackPane(scroll, empty));
             feed.setTop(heading);
             root.setCenter(feed);
             var field = new TextField();
@@ -129,7 +168,7 @@ public final class ChatDesktop extends Application {
             HBox.setHgrow(field, Priority.ALWAYS);
             var send = button("Жіберу", "primary");
             send.setDisable(true);
-            info.setText("Хабарлар алушының кілтімен шифрланады.");
+            info.setText("Enter басып жіберіңіз");
             var controls = new VBox(5, new HBox(9, field, send), info);
             controls.getStyleClass().add("controls");
             root.setBottom(controls);
@@ -150,7 +189,8 @@ public final class ChatDesktop extends Application {
             Thread.startVirtualThread(() -> {
                 try {
                     while (true) {
-                        var event = connection.read();
+                        var delivery = connection.readDelivery();
+                        var event = delivery.event();
                         Platform.runLater(() -> {
                             if (client != connection) return;
                             if (event instanceof RoomClient.Users roster) {
@@ -163,8 +203,11 @@ public final class ChatDesktop extends Application {
                                 body.setWrapText(true);
                                 body.maxWidthProperty().bind(scroll.widthProperty().multiply(.72));
                                 String time = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
+                                var inspect = new Hyperlink("Қорғанысын көру  ›");
+                                inspect.getStyleClass().add("proof-link");
+                                inspect.setOnAction(e -> ProofPane.open((StackPane) stage.getScene().getRoot(), msg, delivery.proof()));
                                 var bubble = new VBox(3, label(msg.sender() + "  ·  " + time, "author"), body,
-                                        label("✓ Қолтаңба расталды", "verified"));
+                                        label("✓ Қолтаңба расталды", "verified"), inspect);
                                 bubble.getStyleClass().add(mine ? "outgoing" : "incoming");
                                 var row = new HBox(bubble);
                                 row.setAlignment(mine ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT);

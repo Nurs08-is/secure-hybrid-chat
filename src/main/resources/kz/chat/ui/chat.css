@@ -23,3 +23,20 @@
 .message { -fx-font-size: 16px; }
 .verified { -fx-font-size: 11px; -fx-text-fill: #376451; }
 .controls { -fx-padding: 10 18; -fx-border-color: #cfddd7 transparent transparent transparent; }
+
+.bar { -fx-background-color: linear-gradient(to right, #102b35, #07594c); -fx-padding: 13 18; }
+.empty-title { -fx-text-fill: #30574d; -fx-font-size: 20px; -fx-font-weight: bold; }
+.proof-link { -fx-text-fill: #075b59; -fx-padding: 3 0 0 0; -fx-font-size: 12px; -fx-font-weight: bold; }
+.shade { -fx-background-color: rgba(13, 32, 38, .60); }
+.proof-scroll, .proof-scroll > .viewport { -fx-background-color: #112b35; -fx-background-radius: 14; }
+.proof-card { -fx-background-color: #112b35; -fx-padding: 18; -fx-background-radius: 14; }
+.proof-title { -fx-text-fill: #ffffff; -fx-font-weight: bold; -fx-font-size: 21px; }
+.proof-label, .proof-route { -fx-text-fill: #b4cfcf; -fx-wrap-text: true; }
+.proof-route { -fx-text-fill: #7ee2c6; -fx-font-weight: bold; }
+.plain-text { -fx-text-fill: white; -fx-font-size: 16px; }
+.cipher, .bits { -fx-font-family: monospace; -fx-font-size: 13px; -fx-text-fill: #adf3dc; }
+.cipher, .cipher .content { -fx-background-color: #0c2028; -fx-background-radius: 6; }
+.proof-toggle { -fx-background-color: #e4f5f0; -fx-text-fill: #173d36; -fx-background-radius: 7; -fx-padding: 8; -fx-font-weight: bold; -fx-cursor: hand; }
+.verdict { -fx-padding: 7 10; -fx-background-radius: 6; -fx-wrap-text: true; }
+.pass { -fx-background-color: #184b41; -fx-text-fill: #b3ffdd; }
+.fail { -fx-background-color: #5e2930; -fx-text-fill: #ffdad4; }
