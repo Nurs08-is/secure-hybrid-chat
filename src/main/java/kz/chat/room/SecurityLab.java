@@ -37,7 +37,7 @@ public final class SecurityLab {
     }
     private Result replay() throws Exception {
         var sender = crypto.generateRsaKeyPair(); var recipient = crypto.generateRsaKeyPair();
-        var letter = Letter.seal("alice", "bob", UUID.randomUUID().toString(), 1, "Lab message", sender.getPrivate(), recipient.getPublic());
+        var letter = Letter.seal("alice", "bob", UUID.randomUUID().toString(), UUID.randomUUID().toString(),  1, "Lab message", sender.getPrivate(), recipient.getPublic());
         ReplayGuard.requireFresh(letter.sequence(), 0);
         if (!"Lab message".equals(letter.open(recipient.getPrivate(), sender.getPublic()))) throw new GeneralSecurityException("Бақылау сынағы өтпеді");
         long last = letter.sequence();
