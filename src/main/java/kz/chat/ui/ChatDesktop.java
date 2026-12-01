@@ -94,7 +94,7 @@ public final class ChatDesktop extends Application {
             try { user = Profiles.name(name.getText()); } catch(Exception ex) { info.setText(error(ex)); return; }
             var picker = new FileChooser(); picker.setTitle("Оқу кілтін сақтау");
             picker.getExtensionFilters().add(new FileChooser.ExtensionFilter("Qauipsiz кілті", "*.qkey"));
-            picker.setInitialFileName(user + ".qkey");
+            picker.setInitialFileName("qauipsiz-id.qkey");
             var file = picker.showSaveDialog(stage); if(file == null) return;
             Path dest = file.toPath();
             if (Files.exists(dest)) { info.setText("Жаңа файл атауын таңдаңыз. Бар кілт өшірілмейді."); return; }

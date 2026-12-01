@@ -58,3 +58,6 @@ build/
 *.patch
 
 /data/
+*.profile
+*.pk8
+*.bundle

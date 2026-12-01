@@ -21,7 +21,8 @@ public final class RoomClient implements AutoCloseable {
     public record LoginReceipt(String challenge, String signature, String publicFingerprint) {}
     private final LoginReceipt receipt;
     public LoginReceipt loginReceipt() { return receipt; }
-    private volatile List<String> users = List.of();
+    private final String destinationSession = UUID.randomUUID().toString();
+    private volatile Map<String, String> users = Map.of();
     private final Map<String, Long> lastReceived = new HashMap<>();
     private long counter;
 
@@ -39,6 +40,7 @@ public final class RoomClient implements AutoCloseable {
             session = UUID.fromString(hello.substring(10)).toString();
             byte[] proof = Letter.SIGN.sign(Letter.bytes("LOGIN1 " + session + " " + user), keys.getPrivate());
             channel.send("AUTH " + user + " " + Letter.encode(proof));
+            channel.send("INBOX " + destinationSession);
             String status = channel.receive();
             if (!status.equals("OK")) throw new IOException(status.replaceFirst("^ERROR ", ""));
             String fingerprint = HexFormat.ofDelimiter(":").withUpperCase().formatHex(
@@ -52,22 +54,23 @@ public final class RoomClient implements AutoCloseable {
 
     public synchronized void send(String text) throws Exception {
         if (text.isBlank() || (text.startsWith(DIRECT) || text.startsWith(SignedArtifact.PREFIX)) || Letter.bytes(text).length > 4096) throw new IllegalArgumentException("Хабар 1–4096 байт болсын.");
-        List<String> snapshot = users;
+        var snapshot = users;
         if (snapshot.isEmpty()) throw new IOException("Қатысушылар тізімін күтіңіз.");
-        for (String name : snapshot) {
-            var letter = Letter.seal(user, name, session, ++counter, text, keys.getPrivate(), profiles.publicKey(name));
+        for (String name : snapshot.keySet()) {
+            var letter = Letter.seal(user, name, session, snapshot.get(name), ++counter, text, keys.getPrivate(), profiles.publicKey(name));
             channel.send(letter.wire());
         }
     }
 
     /** Send encrypted copies only to the selected online peer and this sender. */
     public synchronized void sendPrivate(String peer, String text) throws Exception {
+        var snapshot = users;
         String target = Profiles.name(peer);
-        if (target.equals(user) || !users.contains(target)) throw new IOException("Қолданушы онлайн емес.");
+        if (target.equals(user) || !snapshot.containsKey(target)) throw new IOException("Қолданушы онлайн емес.");
         if (text.isBlank() || text.startsWith(DIRECT) || text.startsWith(SignedArtifact.PREFIX) || Letter.bytes(text).length > 4096) throw new IllegalArgumentException("Хабар 1–4096 байт болсын.");
         String payload = DIRECT + target + "\n" + text;
         for (String recipient : List.of(target, user)) {
-            var letter = Letter.seal(user, recipient, session, ++counter, payload, keys.getPrivate(), profiles.publicKey(recipient));
+            var letter = Letter.seal(user, recipient, session, snapshot.get(recipient), ++counter, payload, keys.getPrivate(), profiles.publicKey(recipient));
             channel.send(letter.wire());
         }
     }
@@ -75,14 +78,15 @@ public final class RoomClient implements AutoCloseable {
     public synchronized void sendSigned(String peer, String kind, String name, byte[] bytes) throws Exception {
         var artifact = SignedArtifact.sign(kind, name, user, bytes, keys.getPrivate());
         String payload = artifact.wire();
-        List<String> recipients = users;
+        var snapshot = users;
+        List<String> recipients = List.copyOf(snapshot.keySet());
         if (recipients.isEmpty()) throw new IOException("Қатысушылар тізімін күтіңіз.");
         if (peer != null && !peer.isEmpty()) {
             String target = Profiles.name(peer);
-            if (target.equals(user) || !users.contains(target)) throw new IOException("Қолданушы онлайн емес.");
+            if (target.equals(user) || !snapshot.containsKey(target)) throw new IOException("Қолданушы онлайн емес.");
             recipients = List.of(target,user); payload = DIRECT + target + "\n" + payload;
         }
-        for(String recipient : recipients) channel.send(Letter.seal(user, recipient, session, ++counter, payload, keys.getPrivate(), profiles.publicKey(recipient)).wire());
+        for(String recipient : recipients) channel.send(Letter.seal(user, recipient, session, snapshot.get(recipient), ++counter, payload, keys.getPrivate(), profiles.publicKey(recipient)).wire());
     }
 
     /** Called by one background reader. Only verified, successfully opened messages reach the UI. */
@@ -96,15 +100,22 @@ public final class RoomClient implements AutoCloseable {
     public Delivery readDelivery() throws Exception {
         String frame = channel.receive();
         if (frame.startsWith("USERS ")) {
-            users = List.copyOf(Arrays.asList(frame.substring(6).split(" ")));
-            return new Delivery(new Users(users), null);
+            var entries = new TreeMap<String, String>();
+            for (String entry : frame.substring(6).split(" ")) {
+                String[] parts = entry.split(":", 2);
+                if (parts.length != 2) throw new IOException("Invalid roster entry");
+                entries.put(Profiles.name(parts[0]), UUID.fromString(parts[1]).toString());
+            }
+            users = Collections.unmodifiableMap(entries);
+            return new Delivery(new Users(List.copyOf(entries.keySet())), null);
         }
         if (frame.startsWith("NOTICE ")) return new Delivery(new Notice(frame.substring(7)), null);
         var letter = Letter.parse(frame);
         String source = letter.sender() + "/" + letter.session();
-        if (!letter.recipient().equals(user) || letter.sequence() <= lastReceived.getOrDefault(source, 0L))
+        if (!letter.recipient().equals(user))
             throw new SignatureException("Қайталанған немесе басқа алушыға арналған хабар.");
         PublicKey author = profiles.publicKey(letter.sender());
+        letter.checkDelivery(destinationSession, lastReceived.getOrDefault(source, 0L), System.currentTimeMillis());
         String text = letter.open(keys.getPrivate(), author);
         String peer = null;
         if (text.startsWith(DIRECT)) {
