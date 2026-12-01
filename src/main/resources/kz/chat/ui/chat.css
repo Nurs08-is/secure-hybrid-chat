@@ -72,3 +72,13 @@
 .verdict { -fx-padding: 10 12; -fx-background-radius: 8; -fx-wrap-text: true; -fx-font-weight: bold; }
 .pass { -fx-background-color: #16443d; -fx-text-fill: #a2f3d6; }
 .fail { -fx-background-color: #57293e; -fx-text-fill: #ffb8ca; }
+
+/* Full-page Security Lab */
+.lab-page { -fx-background-color: #0a1020; }
+.lab-choice { -fx-background-color: #15223a; -fx-border-color: #2b3e5e; -fx-border-radius: 12; -fx-background-radius: 12; -fx-alignment: center-left; -fx-padding: 14; }
+.lab-choice:hover { -fx-background-color: #203452; }
+.lab-choice:selected { -fx-background-color: #283d67; -fx-border-color: #89b4ff; }
+.lab-panel { -fx-padding: 16; -fx-background-color: #131d31; -fx-background-radius: 14; -fx-border-color: #293a56; -fx-border-radius: 14; }
+.lab-console { -fx-font-family: 'Consolas', monospace; -fx-font-size: 12px; -fx-text-fill: #a7caff; -fx-control-inner-background: #0b1426; -fx-background-color: #0b1426; }
+.lab-console .content { -fx-background-color: #0b1426; }
+.lab-status { -fx-padding: 9 12; -fx-background-radius: 8; -fx-font-weight: bold; }

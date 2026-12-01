@@ -42,11 +42,15 @@ public final class SecureSession {
         DataOutputStream output = new DataOutputStream(socket.getOutputStream());
         PublicKey serverKey = KeyFactory.getInstance("RSA")
                 .generatePublic(new X509EncodedKeySpec(readBytes(input)));
-        if (trustedKey != null && !trustedKey.equals(serverKey))
-            throw new GeneralSecurityException("Сервер кілті сәйкес келмейді.");
+        if (trustedKey != null) requireTrustedKey(trustedKey, serverKey);
         SecretKey key = crypto.generateAesKey();
         writeBytes(output, crypto.encryptAesKeyWithRsa(key, serverKey));
         return new SecureSession(crypto, input, output, key);
+    }
+
+    public static void requireTrustedKey(PublicKey expected, PublicKey received) throws GeneralSecurityException {
+        if (expected == null || !expected.equals(received))
+            throw new GeneralSecurityException("Сервер кілті сәйкес келмейді.");
     }
 
     public static SecureSession forServer(Socket socket, CryptoService crypto, KeyPair keys)

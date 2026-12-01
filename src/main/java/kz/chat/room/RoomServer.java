@@ -72,8 +72,9 @@ public final class RoomServer implements AutoCloseable {
                 long last = 0;
                 while (true) {
                     var letter = Letter.parse(channel.receive());
-                    if (!letter.sender().equals(user) || !letter.session().equals(session) || letter.sequence() <= last)
+                    if (!letter.sender().equals(user) || !letter.session().equals(session))
                         throw new SignatureException("Хабар реті қате.");
+                    ReplayGuard.requireFresh(letter.sequence(), last);
                     letter.verify(registered);
                     last = letter.sequence();
                     synchronized (this) {

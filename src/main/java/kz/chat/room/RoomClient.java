@@ -102,8 +102,9 @@ public final class RoomClient implements AutoCloseable {
         if (frame.startsWith("NOTICE ")) return new Delivery(new Notice(frame.substring(7)), null);
         var letter = Letter.parse(frame);
         String source = letter.sender() + "/" + letter.session();
-        if (!letter.recipient().equals(user) || letter.sequence() <= lastReceived.getOrDefault(source, 0L))
-            throw new SignatureException("Қайталанған немесе басқа алушыға арналған хабар.");
+        if (!letter.recipient().equals(user))
+            throw new SignatureException("Басқа алушыға арналған хабар.");
+        ReplayGuard.requireFresh(letter.sequence(), lastReceived.getOrDefault(source, 0L));
         PublicKey author = profiles.publicKey(letter.sender());
         String text = letter.open(keys.getPrivate(), author);
         String peer = null;

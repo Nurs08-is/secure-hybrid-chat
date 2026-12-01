@@ -172,7 +172,10 @@ public final class ChatDesktop extends Application {
                 var add = button("+ Терезе", "secondary"); add.setOnAction(e -> new Window(new Stage()));
                 var leave = button("Шығу", "light"); leave.setOnAction(e -> { disconnect(); login(); });
                 var security = button("Қауіпсіздік", "secondary"); security.setOnAction(e -> showSecurity());
-                var top = new HBox(10, label("Q / QAUIPSIZ", "brand"), state, spacer(), security, add, leave);
+                var lab = button("Security Lab", "secondary"); lab.setOnAction(e -> showLab());
+                state.visibleProperty().bind(stage.widthProperty().greaterThanOrEqualTo(920));
+                state.managedProperty().bind(state.visibleProperty());
+                var top = new HBox(10, label("Q / QAUIPSIZ", "brand"), state, spacer(), lab, security, add, leave);
                 top.setAlignment(Pos.CENTER_LEFT); top.getStyleClass().add("bar"); root.setTop(top);
                 var profile = new HBox(10, avatar(user), new VBox(3, label(user, "identity"), label("Оқу ЭЦҚ расталды", "verified")));
                 profile.setAlignment(Pos.CENTER_LEFT);
@@ -325,6 +328,16 @@ public final class ChatDesktop extends Application {
             void event(String text) {
                 activity.getChildren().addFirst(wrap(LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")) + "  ·  " + text, "event"));
                 if (activity.getChildren().size() > 6) activity.getChildren().removeLast();
+            }
+            void showLab() {
+                if (host.getChildren().size() != 1 || host.getChildren().getFirst() != root) return;
+                var page = SecurityLabPage.create(() -> {
+                    host.getChildren().setAll(root);
+                    stage.setTitle("Qauipsiz | " + user);
+                    updateState();
+                });
+                host.getChildren().setAll(page);
+                stage.setTitle("Qauipsiz | Security Lab");
             }
             void showSecurity() {
                 if (host.getChildren().size() > 1) return;
