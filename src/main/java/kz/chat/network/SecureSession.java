@@ -31,18 +31,14 @@ public final class SecureSession {
         this.key = key;
     }
 
-    static SecureSession forClient(Socket socket, CryptoService crypto)
-            throws IOException, GeneralSecurityException {
-        return forClient(socket, crypto, null);
-    }
-
     public static SecureSession forClient(Socket socket, CryptoService crypto, PublicKey trustedKey)
             throws IOException, GeneralSecurityException {
         DataInputStream input = new DataInputStream(socket.getInputStream());
         DataOutputStream output = new DataOutputStream(socket.getOutputStream());
         PublicKey serverKey = KeyFactory.getInstance("RSA")
                 .generatePublic(new X509EncodedKeySpec(readBytes(input)));
-        if (trustedKey != null) requireTrustedKey(trustedKey, serverKey);
+        if (!serverKey.equals(trustedKey))
+            throw new GeneralSecurityException("Сервер кілті сәйкес келмейді.");
         SecretKey key = crypto.generateAesKey();
         writeBytes(output, crypto.encryptAesKeyWithRsa(key, serverKey));
         return new SecureSession(crypto, input, output, key);

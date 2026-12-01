@@ -12,6 +12,11 @@ import java.security.GeneralSecurityException;
 public class Client {
     private final CryptoService crypto = new CryptoService();
 
+    private final java.nio.file.Path pin;
+
+    public Client() { this(ConsoleIdentity.directory().resolve("server.pub")); }
+    Client(java.nio.file.Path pin) { this.pin = pin; }
+
     public void chat(String host, int port) throws IOException, GeneralSecurityException {
         chat(host, port, new BufferedReader(new InputStreamReader(System.in)), System.out);
     }
@@ -38,6 +43,6 @@ public class Client {
             throws IOException, GeneralSecurityException {
         socket.connect(new InetSocketAddress(host, port), 5000);
         socket.setSoTimeout(5000);
-        return SecureSession.forClient(socket, crypto);
+        return SecureSession.forClient(socket, crypto, ConsoleIdentity.readPin(pin));
     }
 }

@@ -26,7 +26,7 @@ class MessageProofTest {
     @Test void flipsExactlyOneBitAndVerifiesTheOriginalAgain() throws Exception {
         var sender = Letter.CRYPTO.generateRsaKeyPair();
         var receiver = Letter.CRYPTO.generateRsaKeyPair();
-        var letter = Letter.seal("nurs", "molodoy", UUID.randomUUID().toString(), 1,
+        var letter = Letter.seal("nurs", "molodoy", UUID.randomUUID().toString(), UUID.randomUUID().toString(), 1,
                 "Ертең кездесеміз", sender.getPrivate(), receiver.getPublic());
         var proof = new MessageProof(letter, sender.getPublic());
         var original = proof.inspect(false);

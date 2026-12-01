@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="kk">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Qauipsiz / Хабар зертханасы</title>
+<link rel="stylesheet" href="board.css">
+<body>
+<header><div class="wordmark"><i aria-hidden="true">Q</i> Qauipsiz<span>/ LAB</span></div><nav><button id="auto" aria-pressed="false">▷ Автокөрсетілім</button><button id="full">⛶ Толық экран</button></nav></header>
+<main>
+<div class="intro"><div><p class="kicker"><b></b> ИНТЕРАКТИВТІ ЗЕРТХАНА</p><h1>Хабар қалай<br><em>қорғалады?</em></h1></div><p class="lead">Бір сөйлем жазыңыз. Оның қалай шифрланатынын және бір бит өзгерсе, қолтаңбаға не болатынын көріңіз.</p></div>
+<div class="grid">
+<section class="station"><div class="topline"><span>ХАБАР ЖОЛЫ</span><span id="route">Нұрсұлтан → Әсел</span></div>
+<canvas id="flow" aria-label="Жіберуші, шифрланған пакет және алушы арасындағы жол"></canvas>
+<div class="term"><div class="termhead"><span id="dataLabel">AES-GCM · Шифрланған пакет</span><span>BASE64</span></div><output id="cipher">Дайындалуда…</output></div></section>
+<section class="control"><div class="cardtop"><span class="smallnum" id="num">01 / 03</span><h2 id="title">Шифрлау</h2></div>
+<label for="msg">Жіберілетін мәтін</label>
+<textarea id="msg" rows="2" maxlength="180">Жәрмеңкеде сағат үште кездесеміз.</textarea>
+<button class="primary" id="action">Хабарды шифрлау →</button>
+<p class="hint" id="hint"></p>
+<div class="verdict" id="verdict" role="status">Кілттер дайындалуда…</div>
+</section></div>
+<div class="modes" role="group" aria-label="Тәжірибе таңдау">
+<button data-mode="0" aria-pressed="true"><span>01</span> Шифрлау</button>
+<button data-mode="1" aria-pressed="false"><span>02</span> Қолтаңба</button>
+<button data-mode="2" aria-pressed="false"><span>03</span> Хабардың мерзімі</button></div>
+<footer><span>Web Crypto · Осы браузердегі екі оқу профилі</span><a href="https://github.com/Nurs08-is/secure-hybrid-chat" target="_blank" rel="noopener">Java жобасы ↗</a></footer>
+</main><script src="board.js"></script></body></html>

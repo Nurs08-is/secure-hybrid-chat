@@ -15,8 +15,10 @@ public class Server {
     private final CryptoService crypto = new CryptoService();
     private final KeyPair keys;
 
-    public Server() throws GeneralSecurityException {
-        keys = crypto.generateRsaKeyPair();
+    public Server() throws IOException, GeneralSecurityException { this(ConsoleIdentity.directory()); }
+
+    Server(java.nio.file.Path directory) throws IOException, GeneralSecurityException {
+        keys = ConsoleIdentity.load(directory);
     }
 
     public void start(int port) throws IOException {

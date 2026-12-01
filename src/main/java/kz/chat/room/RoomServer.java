@@ -55,7 +55,10 @@ public final class RoomServer implements AutoCloseable {
                 channel.send("ERROR Кіру қолтаңбасы жарамсыз.");
                 return;
             }
-            peer = new Peer(user, channel, socket);
+            String inbox = channel.receive();
+            if (!inbox.startsWith("INBOX ")) throw new IOException("Missing recipient session");
+            String epoch = UUID.fromString(inbox.substring(6)).toString();
+            peer = new Peer(user, epoch, channel, socket);
             synchronized (this) {
                 if (online.containsKey(user)) {
                     channel.send("ERROR Бұл қолданушы чатқа кіріп қойған.");
@@ -79,7 +82,7 @@ public final class RoomServer implements AutoCloseable {
                     last = letter.sequence();
                     synchronized (this) {
                         Peer dest = online.get(letter.recipient());
-                        if (dest != null) dest.offer(letter.wire());
+                        if (dest != null && dest.epoch.equals(letter.destinationSession())) dest.offer(letter.wire());
                         else peer.offer("NOTICE " + letter.recipient() + " чаттан шықты.");
                     }
                 }
@@ -96,12 +99,13 @@ public final class RoomServer implements AutoCloseable {
     }
 
     private void roster() {
-        String users = "USERS " + String.join(" ", online.keySet());
+        String users = "USERS " + online.values().stream().map(p -> p.user + ":" + p.epoch)
+                .collect(java.util.stream.Collectors.joining(" "));
         online.values().forEach(p -> p.offer(users));
     }
 
-    private record Peer(String user, SecureSession channel, Socket socket, BlockingQueue<String> queue) {
-        Peer(String user, SecureSession channel, Socket socket) { this(user, channel, socket, new ArrayBlockingQueue<>(128)); }
+    private record Peer(String user, String epoch, SecureSession channel, Socket socket, BlockingQueue<String> queue) {
+        Peer(String user, String epoch, SecureSession channel, Socket socket) { this(user, epoch, channel, socket, new ArrayBlockingQueue<>(128)); }
         void offer(String packet) { if (!queue.offer(packet)) disconnect(); }
         void write() {
             try { while (true) channel.send(queue.take()); }

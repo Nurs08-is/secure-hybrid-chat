@@ -26,7 +26,7 @@ public final class MessageProof {
         if (changeOneBit) encrypted[offset] ^= 1;
         String encoded = Letter.encode(encrypted);
         var copy = new Letter(original.sender(), original.recipient(), original.session(),
-                original.sequence(), original.wrapped(), encoded, original.signature());
+                original.destinationSession(), original.sentAt(), original.sequence(), original.wrapped(), encoded, original.signature());
         boolean valid = Letter.SIGN.verify(Letter.bytes(copy.body()), Letter.decode(copy.signature()), author);
         return new Inspection(encoded, Byte.toUnsignedInt(encrypted[offset]), valid);
     }

@@ -12,10 +12,13 @@ import java.security.*;
 import java.security.spec.*;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.HexFormat;
+import java.nio.charset.StandardCharsets;
 
 /** Local enrollment on the presentation computer. The relay reads only the public part. */
 public final class Profiles {
     private static final String HEADER = "QCHAT-ID-1";
+    private static final String NAMED_HEADER = "QCHAT-ID-2";
     private final Path directory;
     private final CryptoService crypto = new CryptoService();
 
@@ -30,13 +33,36 @@ public final class Profiles {
         return value;
     }
 
+    static String fileStem(String user) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(name(user).getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
+    }
+
+    private Path profileFile(String user) {
+        return directory.resolve(fileStem(user) + ".profile");
+    }
+
+    private Path existingProfile(String input) throws IOException {
+        String user = name(input);
+        Path current = profileFile(user);
+        if (Files.exists(current)) return current;
+        // V1 used literal filenames. URI escaping preserves old UTF-8 filename bytes
+        // on Unix even when the current native filename encoding is ASCII.
+        String base = directory.toUri().toASCIIString();
+        String escaped = java.net.URLEncoder.encode(user, StandardCharsets.UTF_8);
+        Path old = Path.of(java.net.URI.create(base + (base.endsWith("/") ? "" : "/") + escaped + ".profile"));
+        return Files.isRegularFile(old) ? old : current;
+    }
+
     public synchronized void register(String input, char[] password) throws Exception {
         String user = name(input);
         if (password.length < 6) throw new IllegalArgumentException("Құпиясөзге кемінде 6 таңба енгізіңіз.");
-        Path file = directory.resolve(user + ".profile");
+        Path file = profileFile(user);
         try (var lockFile = FileChannel.open(directory.resolve("register.lock"),
                 StandardOpenOption.CREATE, StandardOpenOption.WRITE); var lock = lockFile.lock()) {
-            if (Files.exists(file)) throw new IOException("Бұл ат тіркелген. ЭЦҚ арқылы кіріңіз.");
+            if (Files.exists(existingProfile(user))) throw new IOException("Бұл ат тіркелген. ЭЦҚ арқылы кіріңіз.");
             KeyPair pair = crypto.generateRsaKeyPair();
             byte[] salt = new byte[16];
             new SecureRandom().nextBytes(salt);
@@ -44,7 +70,7 @@ public final class Profiles {
             Path temp = Files.createTempFile(directory, ".register-", ".tmp");
             try {
                 try (var out = new DataOutputStream(Files.newOutputStream(temp))) {
-                    out.writeUTF(HEADER);
+                    out.writeUTF(NAMED_HEADER); out.writeUTF(user);
                     for (byte[] part : new byte[][]{pair.getPublic().getEncoded(), salt, sealed}) {
                         out.writeInt(part.length);
                         out.write(part);
@@ -60,9 +86,9 @@ public final class Profiles {
     public synchronized void registerExternal(String input, char[] password, Path destination) throws Exception {
         String user = name(input);
         if (password.length < 6) throw new IllegalArgumentException("Құпиясөзге кемінде 6 таңба енгізіңіз.");
-        Path profile = directory.resolve(user + ".profile");
+        Path profile = profileFile(user);
         try (var lockFile = FileChannel.open(directory.resolve("register.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE); var lock = lockFile.lock()) {
-            if (Files.exists(profile)) throw new IOException("Бұл ат тіркелген.");
+            if (Files.exists(existingProfile(user))) throw new IOException("Бұл ат тіркелген.");
             if (Files.exists(destination)) throw new IOException("Кілт файлы бұрыннан бар.");
             KeyPair pair = crypto.generateRsaKeyPair();
             byte[] salt = new byte[16]; new SecureRandom().nextBytes(salt);
@@ -73,12 +99,12 @@ public final class Profiles {
                 try (var stream = Files.newOutputStream(destination, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
                     created = true;
                     try(var out = new DataOutputStream(stream)) {
-                        out.writeUTF(HEADER);
+                        out.writeUTF(NAMED_HEADER); out.writeUTF(user);
                         for (byte[] part : new byte[][]{pair.getPublic().getEncoded(), salt, sealed}) { out.writeInt(part.length); out.write(part); }
                     }
                 }
                 try(var out = new DataOutputStream(Files.newOutputStream(temp))) {
-                    out.writeUTF(HEADER); byte[] pub = pair.getPublic().getEncoded(); out.writeInt(pub.length); out.write(pub);
+                    out.writeUTF(NAMED_HEADER); out.writeUTF(user); byte[] pub = pair.getPublic().getEncoded(); out.writeInt(pub.length); out.write(pub);
                 }
                 try { Files.move(temp, profile, StandardCopyOption.ATOMIC_MOVE); }
                 catch (AtomicMoveNotSupportedException ex) { Files.move(temp, profile); }
@@ -91,13 +117,13 @@ public final class Profiles {
     }
 
     public KeyPair unlock(String input, char[] password) throws Exception {
-        return unlockPath(directory.resolve(name(input) + ".profile"), password);
+        return unlockPath(existingProfile(input), name(input), password);
     }
 
-    private KeyPair unlockPath(Path file, char[] password) throws Exception {
+    private KeyPair unlockPath(Path file, String user, char[] password) throws Exception {
         if (!Files.isRegularFile(file) || Files.size(file) > 25000) throw new IOException("Кілт файлы табылмады немесе жарамсыз.");
         try (var in = new DataInputStream(Files.newInputStream(file))) {
-            PublicKey pub = publicPart(in);
+            PublicKey pub = publicPart(in, name(user));
             byte[] salt = part(in);
             byte[] clear = crypto.decryptAesGcm(part(in), passwordKey(password, salt));
             try {
@@ -110,12 +136,12 @@ public final class Profiles {
     /** Export only the already password-encrypted private-key container. */
     public void exportKey(String user, char[] password, Path destination) throws Exception {
         unlock(user, password);
-        Files.copy(directory.resolve(name(user) + ".profile"), destination);
+        Files.copy(existingProfile(user), destination);
     }
 
     public KeyPair unlockFile(String user, Path file, char[] password) throws Exception {
         if (file == null) throw new IOException("Оқу ЭЦҚ файлын таңдаңыз.");
-        KeyPair pair = unlockPath(file, password);
+        KeyPair pair = unlockPath(file, name(user), password);
         if (!MessageDigest.isEqual(pair.getPublic().getEncoded(), publicKey(user).getEncoded()))
             throw new SignatureException("Бұл кілт осы аккаунтқа тиесілі емес.");
         byte[] challenge = new byte[32]; new SecureRandom().nextBytes(challenge);
@@ -125,22 +151,25 @@ public final class Profiles {
     }
 
     public String registeredAt(String user) throws IOException {
-        return Files.readAttributes(directory.resolve(name(user) + ".profile"),
+        return Files.readAttributes(existingProfile(user),
                 java.nio.file.attribute.BasicFileAttributes.class).creationTime().toInstant().toString();
     }
 
     public PublicKey publicKey(String user) throws Exception {
-        try (var in = open(user)) { return publicPart(in); }
+        try (var in = open(user)) { return publicPart(in, name(user)); }
     }
 
     private DataInputStream open(String user) throws IOException {
-        Path file = directory.resolve(name(user) + ".profile");
+        Path file = existingProfile(user);
         if (!Files.isRegularFile(file)) throw new IOException("Бұл ат тіркелмеген.");
         return new DataInputStream(Files.newInputStream(file));
     }
 
-    private static PublicKey publicPart(DataInputStream in) throws Exception {
-        if (!HEADER.equals(in.readUTF())) throw new IOException("Кілт файлы жарамсыз.");
+    private static PublicKey publicPart(DataInputStream in, String user) throws Exception {
+        String version = in.readUTF();
+        if (NAMED_HEADER.equals(version)) {
+            if (!user.equals(in.readUTF())) throw new SignatureException("Профиль аты сәйкес емес.");
+        } else if (!HEADER.equals(version)) throw new IOException("Кілт файлы жарамсыз.");
         return KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(part(in)));
     }
 

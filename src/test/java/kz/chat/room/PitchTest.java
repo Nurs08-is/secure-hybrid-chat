@@ -63,7 +63,7 @@ class PitchTest {
     @Test void onlyRecipientCanDecryptAndMetadataIsSigned() throws Exception {
         KeyPair a = Letter.CRYPTO.generateRsaKeyPair(), b = Letter.CRYPTO.generateRsaKeyPair();
         KeyPair relay = Letter.CRYPTO.generateRsaKeyPair();
-        var msg = Letter.seal("nurs","anel", UUID.randomUUID().toString(), 1, "Сәлем!", a.getPrivate(), b.getPublic());
+        var msg = Letter.seal("nurs","anel", UUID.randomUUID().toString(), UUID.randomUUID().toString(), 1, "Сәлем!", a.getPrivate(), b.getPublic());
         var received = Letter.parse(msg.wire());
         assertFalse(msg.wire().contains("Сәлем!"));
         assertEquals("Сәлем!", received.open(b.getPrivate(), a.getPublic()));
