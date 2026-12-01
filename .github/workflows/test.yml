@@ -1,0 +1,22 @@
+name: Java tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: mvn --batch-mode --no-transfer-progress test
+      - name: Test under a POSIX locale
+        if: runner.os == 'Linux'
+        run: LC_ALL=C LANG=C mvn --batch-mode --no-transfer-progress test
